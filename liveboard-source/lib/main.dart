@@ -219,7 +219,7 @@ class _SignInCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
-            'С возвращением',
+            'С возвращением!',
             style: TextStyle(
               color: _ink,
               fontSize: 27,
