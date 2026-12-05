@@ -50,7 +50,7 @@ class LiveboardApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Liveboard',
+      title: 'Liveboard TEST',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
