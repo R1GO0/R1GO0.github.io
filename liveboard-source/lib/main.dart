@@ -1,6 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:firebase_auth/firebase_auth.dart' as firebase;
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 const _ink = Color(0xFF181923);
@@ -17,15 +21,37 @@ class AppConfig {
     'SUPABASE_PUBLISHABLE_KEY',
   );
   static const legacyAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
+  static const firebaseApiKey = 'AIzaSyA8p7kTbBkJU5FX5BOVofk0MWHhPGIyGlc';
+  static const firebaseAppId = '1:691976737278:web:9c466720e5408ef766f0af';
+  static const firebaseMessagingSenderId = '691976737278';
+  static const firebaseProjectId = 'flutter-d6e06';
+  static const firebaseAuthDomain = 'flutter-d6e06.firebaseapp.com';
   static String get apiKey =>
       publishableKey.isNotEmpty ? publishableKey : legacyAnonKey;
 
   static bool get isConfigured => supabaseUrl.isNotEmpty && apiKey.isNotEmpty;
+
+  static FirebaseOptions get firebaseOptions => FirebaseOptions(
+    apiKey: firebaseApiKey,
+    appId: firebaseAppId,
+    messagingSenderId: firebaseMessagingSenderId,
+    projectId: firebaseProjectId,
+    authDomain: firebaseAuthDomain,
+    storageBucket: 'flutter-d6e06.firebasestorage.app',
+  );
 }
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   var supabaseReady = false;
+  var firebaseReady = false;
+
+  try {
+    await Firebase.initializeApp(options: AppConfig.firebaseOptions);
+    firebaseReady = true;
+  } catch (error) {
+    debugPrint('Firebase initialization failed: $error');
+  }
 
   if (AppConfig.isConfigured) {
     try {
@@ -39,13 +65,14 @@ Future<void> main() async {
     }
   }
 
-  runApp(LiveboardApp(supabaseReady: supabaseReady));
+  runApp(LiveboardApp(supabaseReady: supabaseReady, firebaseReady: firebaseReady));
 }
 
 class LiveboardApp extends StatelessWidget {
-  const LiveboardApp({super.key, required this.supabaseReady});
+  const LiveboardApp({super.key, required this.supabaseReady, required this.firebaseReady});
 
   final bool supabaseReady;
+  final bool firebaseReady;
 
   @override
   Widget build(BuildContext context) {
@@ -58,56 +85,110 @@ class LiveboardApp extends StatelessWidget {
         colorScheme: ColorScheme.fromSeed(seedColor: _purple),
         fontFamily: 'Arial',
       ),
-      home: AppShell(supabaseReady: supabaseReady),
+      home: AppShell(supabaseReady: supabaseReady, firebaseReady: firebaseReady),
     );
   }
 }
 
 class AppShell extends StatefulWidget {
-  const AppShell({super.key, required this.supabaseReady});
+  const AppShell({super.key, required this.supabaseReady, required this.firebaseReady});
 
   final bool supabaseReady;
+  final bool firebaseReady;
 
   @override
   State<AppShell> createState() => _AppShellState();
 }
 
 class _AppShellState extends State<AppShell> {
-  StreamSubscription<AuthState>? _authSubscription;
+  StreamSubscription<AuthState>? _supabaseAuthSubscription;
+  StreamSubscription<firebase.User?>? _firebaseAuthSubscription;
 
-  User? get _user =>
+  firebase.User? get _firebaseUser =>
+      widget.firebaseReady ? firebase.FirebaseAuth.instance.currentUser : null;
+  User? get _supabaseUser =>
       widget.supabaseReady ? Supabase.instance.client.auth.currentUser : null;
+
+  SupabaseClient get _dataClient {
+    if (_firebaseUser != null) {
+      return SupabaseClient(
+        AppConfig.supabaseUrl,
+        AppConfig.apiKey,
+        accessToken: () async =>
+            await firebase.FirebaseAuth.instance.currentUser?.getIdToken(),
+      );
+    }
+    return Supabase.instance.client;
+  }
+
+  String _nameFromFirebase(firebase.User user) {
+    final name = user.displayName?.trim();
+    if (name != null && name.isNotEmpty) return name;
+    final email = user.email;
+    return email != null && email.contains('@') ? email.split('@').first : 'Пользователь';
+  }
 
   @override
   void initState() {
     super.initState();
     if (widget.supabaseReady) {
-      _authSubscription = Supabase.instance.client.auth.onAuthStateChange
-          .listen((_) {
-            if (mounted) setState(() {});
-          });
+      _supabaseAuthSubscription = Supabase.instance.client.auth.onAuthStateChange
+          .listen((_) { if (mounted) setState(() {}); });
+    }
+    if (widget.firebaseReady) {
+      _firebaseAuthSubscription = firebase.FirebaseAuth.instance.authStateChanges()
+          .listen((_) { if (mounted) setState(() {}); });
     }
   }
 
   @override
   void dispose() {
-    _authSubscription?.cancel();
+    _supabaseAuthSubscription?.cancel();
+    _firebaseAuthSubscription?.cancel();
     super.dispose();
   }
 
   Future<void> _signIn(String providerId) async {
     if (!widget.supabaseReady) return;
-
-    final provider = switch (providerId) {
-      'github' => OAuthProvider.github,
-      'google' => OAuthProvider.google,
-      'apple' => OAuthProvider.apple,
-      'yandex' => const OAuthProvider('custom:yandex'),
-      'vk' => const OAuthProvider('custom:vk'),
-      _ => throw ArgumentError.value(providerId, 'providerId'),
-    };
-
     try {
+      if (providerId == 'google' || providerId == 'github') {
+        if (!widget.firebaseReady) {
+          throw StateError('Firebase не удалось инициализировать. Проверьте конфигурацию проекта.');
+        }
+        final firebase.AuthProvider provider;
+        if (providerId == 'google') {
+          provider = firebase.GoogleAuthProvider()
+            ..setCustomParameters({'prompt': 'select_account'});
+        } else {
+          provider = firebase.GithubAuthProvider()..addScope('user:email');
+        }
+        final credential = await firebase.FirebaseAuth.instance.signInWithPopup(provider);
+        final idToken = await credential.user?.getIdToken();
+        if (idToken == null) throw StateError('Firebase не вернул ID token.');
+
+        final response = await http.post(
+          Uri.parse('${AppConfig.supabaseUrl}/functions/v1/firebase-role-claim'),
+          headers: {
+            'Authorization': 'Bearer $idToken',
+            'apikey': AppConfig.apiKey,
+            'Content-Type': 'application/json',
+          },
+          body: jsonEncode({'provider': providerId}),
+        );
+        if (response.statusCode < 200 || response.statusCode >= 300) {
+          throw StateError('Не удалось подготовить доступ к Supabase (${response.statusCode}): ${response.body}');
+        }
+        await credential.user!.getIdToken(true);
+        if (mounted) setState(() {});
+        return;
+      }
+
+      final provider = switch (providerId) {
+        'apple' => OAuthProvider.apple,
+        'yandex' => const OAuthProvider('custom:yandex'),
+        'vk' => const OAuthProvider('custom:vk'),
+        _ => throw ArgumentError.value(providerId, 'providerId'),
+      };
       await Supabase.instance.client.auth.signInWithOAuth(
         provider,
         redirectTo: Uri.base.replace(query: null, fragment: null).toString(),
@@ -119,7 +200,11 @@ class _AppShellState extends State<AppShell> {
 
   Future<void> _signOut() async {
     try {
-      await Supabase.instance.client.auth.signOut();
+      if (_firebaseUser != null) {
+        await firebase.FirebaseAuth.instance.signOut();
+      } else {
+        await Supabase.instance.client.auth.signOut();
+      }
     } catch (error) {
       _showMessage('Не удалось выйти: $error');
     }
@@ -134,16 +219,40 @@ class _AppShellState extends State<AppShell> {
 
   String _authError(Object error) {
     if (error is AuthException) return error.message;
-    return 'Не получилось запустить вход. Проверьте настройки провайдера в Supabase.';
+    if (error is firebase.FirebaseAuthException) {
+      return error.message ?? 'Ошибка Firebase Authentication: ${error.code}';
+    }
+    return error.toString().replaceFirst('Bad state: ', '');
   }
 
   @override
   Widget build(BuildContext context) {
-    final user = _user;
-    if (user == null) {
-      return SignInPage(supabaseReady: widget.supabaseReady, onSignIn: _signIn);
+    final firebaseUser = _firebaseUser;
+    final supabaseUser = _supabaseUser;
+    if (firebaseUser != null) {
+      return DashboardPage(
+        displayName: _nameFromFirebase(firebaseUser),
+        dataClient: _dataClient,
+        onSignOut: _signOut,
+      );
     }
-    return DashboardPage(user: user, onSignOut: _signOut);
+    if (supabaseUser != null) {
+      final metadata = supabaseUser.userMetadata ?? const <String, dynamic>{};
+      final displayName = (metadata['full_name'] ?? metadata['name'] ??
+              metadata['user_name'] ?? metadata['preferred_username'] ??
+              supabaseUser.email?.split('@').first ?? 'Пользователь')
+          .toString();
+      return DashboardPage(
+        displayName: displayName,
+        dataClient: _dataClient,
+        onSignOut: _signOut,
+      );
+    }
+    return SignInPage(
+      supabaseReady: widget.supabaseReady,
+      firebaseReady: widget.firebaseReady,
+      onSignIn: _signIn,
+    );
   }
 }
 
@@ -151,10 +260,12 @@ class SignInPage extends StatelessWidget {
   const SignInPage({
     super.key,
     required this.supabaseReady,
+    required this.firebaseReady,
     required this.onSignIn,
   });
 
   final bool supabaseReady;
+  final bool firebaseReady;
   final Future<void> Function(String providerId) onSignIn;
 
   static const _providers = <_ProviderInfo>[
@@ -176,6 +287,7 @@ class SignInPage extends StatelessWidget {
               constraints: const BoxConstraints(maxWidth: 470),
               child: _SignInCard(
                 supabaseReady: supabaseReady,
+                firebaseReady: firebaseReady,
                 onSignIn: onSignIn,
                 providers: _providers,
               ),
@@ -190,11 +302,13 @@ class SignInPage extends StatelessWidget {
 class _SignInCard extends StatelessWidget {
   const _SignInCard({
     required this.supabaseReady,
+    required this.firebaseReady,
     required this.onSignIn,
     required this.providers,
   });
 
   final bool supabaseReady;
+  final bool firebaseReady;
   final Future<void> Function(String providerId) onSignIn;
   final List<_ProviderInfo> providers;
 
@@ -237,13 +351,13 @@ class _SignInCard extends StatelessWidget {
             _ProviderButton(
               provider: provider,
               onPressed: () {
-                if (!supabaseReady) {
+                if (!supabaseReady || ((provider.id == 'google' || provider.id == 'github') && !firebaseReady)) {
                   ScaffoldMessenger.of(context)
                     ..hideCurrentSnackBar()
                     ..showSnackBar(
                       const SnackBar(
                         content: Text(
-                          'Добавьте publishable key проекта Supabase. Инструкция — в README.',
+                          !supabaseReady ? 'Добавьте publishable key проекта Supabase.' : 'Firebase не удалось инициализировать.',
                         ),
                       ),
                     );
@@ -333,9 +447,15 @@ class _ProviderInfo {
 }
 
 class DashboardPage extends StatefulWidget {
-  const DashboardPage({super.key, required this.user, required this.onSignOut});
+  const DashboardPage({
+    super.key,
+    required this.displayName,
+    required this.dataClient,
+    required this.onSignOut,
+  });
 
-  final User user;
+  final String displayName;
+  final SupabaseClient dataClient;
   final Future<void> Function() onSignOut;
 
   @override
@@ -354,13 +474,12 @@ class _DashboardPageState extends State<DashboardPage> {
   void initState() {
     super.initState();
     unawaited(_loadProfiles());
-    _profilesChannel = Supabase.instance.client
-        .channel('public:users:${widget.user.id}')
+    _profilesChannel = widget.dataClient
+        .channel('public:users:liveboard')
         .onPostgresChanges(
           event: PostgresChangeEvent.all,
           schema: 'public',
           table: 'users',
-          select: const ['username', 'avatar_url'],
           callback: (_) => unawaited(_loadProfiles()),
         )
         .subscribe();
@@ -373,9 +492,8 @@ class _DashboardPageState extends State<DashboardPage> {
       return;
     }
     _fetchingProfiles = true;
-
     try {
-      final rows = await Supabase.instance.client
+      final rows = await widget.dataClient
           .from('users')
           .select('username, avatar_url')
           .order('username');
@@ -387,11 +505,11 @@ class _DashboardPageState extends State<DashboardPage> {
         _profilesError = null;
         _loadingProfiles = false;
       });
-    } catch (_) {
+    } catch (error) {
       if (!mounted) return;
       setState(() {
         _profilesError =
-            'Проверьте доступ к public.users и выполните SQL из SUPABASE_SETUP.sql.';
+            'Проверьте доступ к public.users и роль authenticated для Firebase. Подробности: $error';
         _loadingProfiles = false;
       });
     } finally {
@@ -406,26 +524,8 @@ class _DashboardPageState extends State<DashboardPage> {
   @override
   void dispose() {
     final channel = _profilesChannel;
-    if (channel != null) {
-      unawaited(Supabase.instance.client.removeChannel(channel));
-    }
+    if (channel != null) unawaited(widget.dataClient.removeChannel(channel));
     super.dispose();
-  }
-
-  String get displayName {
-    final metadata = widget.user.userMetadata ?? const <String, dynamic>{};
-    for (final key in [
-      'full_name',
-      'name',
-      'user_name',
-      'preferred_username',
-    ]) {
-      final value = metadata[key];
-      if (value is String && value.trim().isNotEmpty) return value.trim();
-    }
-    final email = widget.user.email;
-    if (email != null && email.contains('@')) return email.split('@').first;
-    return email ?? 'Пользователь';
   }
 
   @override
@@ -441,7 +541,7 @@ class _DashboardPageState extends State<DashboardPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   _DashboardHeader(
-                    displayName: displayName,
+                    displayName: widget.displayName,
                     onSignOut: widget.onSignOut,
                   ),
                   const SizedBox(height: 24),
