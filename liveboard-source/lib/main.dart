@@ -31,7 +31,7 @@ class AppConfig {
 
   static bool get isConfigured => supabaseUrl.isNotEmpty && apiKey.isNotEmpty;
 
-  static FirebaseOptions get firebaseOptions => FirebaseOptions(
+  static FirebaseOptions get firebaseOptions => const FirebaseOptions(
     apiKey: firebaseApiKey,
     appId: firebaseAppId,
     messagingSenderId: firebaseMessagingSenderId,
