@@ -1,6 +1,6 @@
 # Liveboard — Flutter Web + Supabase
 
-Minimal Flutter Web login with Google/Gmail, GitHub, Apple, Yandex and VK. After login it shows the Supabase Auth user's name, the profile rows from `public.users`, and a sign-out button.
+Minimal Flutter Web login with Google/Gmail and GitHub through Firebase Authentication, plus Apple, Yandex and VK through Supabase Auth. After login it shows the signed-in user's name, the profile rows from `public.users`, and a sign-out button.
 
 ## Run locally
 
@@ -17,7 +17,7 @@ For a production web build:
 flutter build web --release --dart-define-from-file=env.json
 ```
 
-The deployed site is available under `/liveboard/` on the existing GitHub Pages site. `web/flutter_bootstrap.js` points CanvasKit to the matching files already served from `/canvaskit/` at the site root. OAuth returns to the current page path, so add `https://r1go0.github.io/liveboard/` to **Supabase → Authentication → URL Configuration → Redirect URLs** after publishing.
+The deployed site is available under `/liveboard/` on the existing GitHub Pages site. `web/flutter_bootstrap.js` points CanvasKit to the matching files already served from `/canvaskit/` at the site root. Apple/Yandex/VK OAuth returns to the current page path, so add `https://r1go0.github.io/liveboard/` to **Supabase → Authentication → URL Configuration → Redirect URLs**. For Firebase Google/GitHub popup sign-in, add `r1go0.github.io` to **Firebase Authentication → Settings → Authorized domains**.
 
 Do not open `web/index.html` by double-clicking it. Flutter must serve the app over HTTP; `flutter run` does this for development. The production files are generated in `build/web` and must also be hosted over HTTP/HTTPS. Never put a Supabase secret or `service_role` key in a browser app.
 
@@ -31,7 +31,7 @@ The `password` column shown in the table should not contain real passwords. Soci
 
 ## OAuth providers
 
-Google and GitHub are built-in Supabase providers: enable them under **Authentication → Providers**, enter the OAuth credentials from their developer consoles, then add the Supabase callback URL shown in the dashboard to each provider's settings.
+Google and GitHub use **Firebase Authentication**. Enable both providers in **Firebase Console → Authentication → Sign-in method** and configure their OAuth credentials there. The GitHub OAuth app must include the callback URL shown in Firebase's GitHub provider settings. The Firebase web app config in `main.dart` is public client configuration; never put a Firebase service-account private key in this repository. The Supabase Edge Function `firebase-role-claim` validates Firebase ID tokens and adds the `role: authenticated` custom claim using the `FIREBASE_SERVICE_ACCOUNT_JSON` Supabase Function secret. The Flutter app calls this function after Firebase sign-in, then uses a separate token-backed Supabase client for database/Realtime access. Do not configure Firebase Admin credentials in GitHub Actions or the browser.
 
 ### Apple
 

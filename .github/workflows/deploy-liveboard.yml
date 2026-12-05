@@ -7,6 +7,10 @@ on:
     paths:
       - "liveboard-source/**"
       - ".github/workflows/deploy-liveboard.yml"
+  pull_request:
+    paths:
+      - "liveboard-source/**"
+      - ".github/workflows/deploy-liveboard.yml"
   workflow_dispatch:
 
 permissions:
@@ -35,7 +39,18 @@ jobs:
         working-directory: liveboard-source
         run: flutter pub get
 
+      - name: Analyze and test
+        working-directory: liveboard-source
+        run: |
+          flutter analyze --no-fatal-infos
+          if [ -d test ]; then
+            flutter test
+          else
+            echo "No test directory found; skipping flutter test."
+          fi
+
       - name: Build Liveboard for GitHub Pages
+        if: github.event_name != 'pull_request'
         working-directory: liveboard-source
         env:
           SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
@@ -52,14 +67,17 @@ jobs:
             --output ../liveboard
 
       - name: Configure GitHub Pages
+        if: github.event_name != 'pull_request'
         uses: actions/configure-pages@v5
 
       - name: Upload Pages artifact
+        if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3
         with:
           path: .
 
   deploy:
+    if: github.event_name != 'pull_request'
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
