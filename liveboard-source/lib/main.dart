@@ -355,7 +355,7 @@ class _SignInCard extends StatelessWidget {
                   ScaffoldMessenger.of(context)
                     ..hideCurrentSnackBar()
                     ..showSnackBar(
-                      const SnackBar(
+                      SnackBar(
                         content: Text(
                           !supabaseReady ? 'Добавьте publishable key проекта Supabase.' : 'Firebase не удалось инициализировать.',
                         ),
