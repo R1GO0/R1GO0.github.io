@@ -1,5 +1,5 @@
 name: realtime_auth_site
-description: A Flutter web starter with Supabase OAuth and live database updates.
+description: Flutter Liveboard with Firebase and Supabase authentication and live database updates.
 publish_to: "none"
 version: 1.0.0+1
 
@@ -9,7 +9,10 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  supabase_flutter: ^2.0.0
+  firebase_core: ^5.2.0
+  firebase_auth: ^7.1.0
+  http: ^1.6.0
+  supabase_flutter: ^2.18.3
 
 dev_dependencies:
   flutter_test:
