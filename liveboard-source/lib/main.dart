@@ -109,9 +109,11 @@ class _AppShellState extends State<AppShell> {
   User? get _supabaseUser =>
       widget.supabaseReady ? Supabase.instance.client.auth.currentUser : null;
 
+  SupabaseClient? _firebaseDataClient;
+
   SupabaseClient get _dataClient {
     if (_firebaseUser != null) {
-      return SupabaseClient(
+      return _firebaseDataClient ??= SupabaseClient(
         AppConfig.supabaseUrl,
         AppConfig.apiKey,
         accessToken: () async =>
@@ -145,6 +147,8 @@ class _AppShellState extends State<AppShell> {
   void dispose() {
     _supabaseAuthSubscription?.cancel();
     _firebaseAuthSubscription?.cancel();
+    final firebaseClient = _firebaseDataClient;
+    if (firebaseClient != null) unawaited(firebaseClient.dispose());
     super.dispose();
   }
 
@@ -474,6 +478,10 @@ class _DashboardPageState extends State<DashboardPage> {
   void initState() {
     super.initState();
     unawaited(_loadProfiles());
+    _subscribeToProfiles();
+  }
+
+  void _subscribeToProfiles() {
     _profilesChannel = widget.dataClient
         .channel('public:users:liveboard')
         .onPostgresChanges(
@@ -483,6 +491,20 @@ class _DashboardPageState extends State<DashboardPage> {
           callback: (_) => unawaited(_loadProfiles()),
         )
         .subscribe();
+  }
+
+  @override
+  void didUpdateWidget(covariant DashboardPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.dataClient, widget.dataClient)) {
+      final oldChannel = _profilesChannel;
+      _profilesChannel = null;
+      if (oldChannel != null) {
+        unawaited(oldWidget.dataClient.removeChannel(oldChannel));
+      }
+      _subscribeToProfiles();
+      unawaited(_loadProfiles());
+    }
   }
 
   Future<void> _loadProfiles() async {
