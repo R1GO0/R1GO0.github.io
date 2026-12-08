@@ -361,7 +361,7 @@ class _SignInCard extends StatelessWidget {
                     ..showSnackBar(
                       SnackBar(
                         content: Text(
-                          !supabaseReady ? 'Добавьте publishable key проекта Supabase.' : 'Firebase не удалось инициализировать.',
+                          !supabaseReady ? 'Добавьте publishable key Supabase.' : 'Firebase не удалось инициализировать.',
                         ),
                       ),
                     );
