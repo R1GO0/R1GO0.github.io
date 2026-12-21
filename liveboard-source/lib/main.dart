@@ -14,6 +14,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'email_sign_in.dart';
 import 'notes.dart';
 import 'notes_database.dart';
+import 'notifications.dart';
 
 const _ink = Color(0xFF181923);
 const _muted = Color(0xFF606272);
@@ -99,6 +100,7 @@ class LiveboardApp extends StatelessWidget {
       supportedLocales: const [Locale('ru')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       debugShowCheckedModeBanner: false,
+      routes: {NotificationsPage.routeName: (_) => const NotificationsPage()},
       theme: ThemeData(
         useMaterial3: true,
         visualDensity: VisualDensity.standard,
@@ -448,13 +450,20 @@ class _SignInCardState extends State<_SignInCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Liveboard',
-            style: TextStyle(
-              color: _ink,
-              fontSize: 28,
-              fontWeight: FontWeight.w600,
-            ),
+          const Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Liveboard',
+                  style: TextStyle(
+                    color: _ink,
+                    fontSize: 28,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              NotificationsButton(),
+            ],
           ),
           const SizedBox(height: 8),
           const Text(
@@ -736,6 +745,8 @@ class _DashboardHeader extends StatelessWidget {
             ),
           ),
         ),
+        const NotificationsButton(),
+        const SizedBox(width: 4),
         OutlinedButton.icon(
           onPressed: onSignOut,
           icon: const Icon(Icons.logout_rounded, size: 16),

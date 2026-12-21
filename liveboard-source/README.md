@@ -21,8 +21,18 @@ Liveboard показывает профили из Supabase и позволяе�
 | Сборка Web в Actions | [deploy-liveboard.yml](../.github/workflows/deploy-liveboard.yml) |
 | Flutter Web на Pages | [r1go0.github.io/liveboard](https://r1go0.github.io/liveboard/) |
 | Android APK | [Liveboard.apk](https://r1go0.github.io/liveboard/Liveboard.apk) и артефакт `Liveboard-Android` в Actions |
-| FutureBuilder | [Список заметок](lib/notes.dart) с загрузкой, пустым списком и повтором при ошибке |
-| Navigator | [Переходы к списку и редактору](lib/notes.dart) с возвратом результата сохранения |
+| FutureBuilder | [Строка для уведомления](lib/notifications.dart) и [список заметок](lib/notes.dart) с загрузкой, пустым списком и повтором при ошибке |
+| Navigator | [Именованный маршрут](lib/main.dart) и [переходы к списку и редактору](lib/notes.dart) с возвратом результата сохранения |
+
+## Уведомления и запуск
+
+1. Нажмите на колокольчик рядом с заголовком Liveboard или своим именем. Вход не требуется. В [main.dart](lib/main.dart) маршрут `/notifications` зарегистрирован в `MaterialApp.routes`. Кнопка открывает его через `Navigator.pushNamed`. Стрелка возвращает на исходный экран.
+2. В [notifications.dart](lib/notifications.dart) функция `_prepareNotification()` возвращает `Future<String>`. Во время трёхсекундного ожидания через `Future.delayed` виден индикатор. После инициализации `FutureBuilder<String>` выводит строку из `snapshot.data`. При ошибке он показывает подсказку. Будущее сохраняется в состоянии экрана, поэтому поворот телефона не запускает ожидание заново.
+3. Нажмите **«Показать уведомление»** и при необходимости разрешите показ. Библиотека [flutter_local_notifications](https://pub.dev/packages/flutter_local_notifications/versions/23.0.3) выводит текст из предпросмотра в системном уведомлении Android или браузера. Повторное нажатие заменяет предыдущее уведомление.
+4. В браузере нужен HTTPS или localhost, поддержка Notification API и service worker. Если уведомления заблокированы, разрешите их в настройках сайта. Уведомление создаётся на этом устройстве при нажатии кнопки. Доставка с сервера при закрытом сайте потребовала бы отдельной настройки Web Push.
+5. При загрузке [index.html](web/index.html) сразу показывает [значок Liveboard](web/liveboard.svg). Событие `flutter-first-frame` убирает заставку. В [ресурсах Android](android/app/src/main/res/) заданы значок приложения, фон запуска и заставка для Android 12 и новее.
+
+[Тесты уведомлений](test/notifications_test.dart) проверяют именованный переход, длительность ожидания, текст, запрос доступа, отказ, повторную попытку и выход до завершения загрузки.
 
 APK для учебной установки собран в режиме release с тестовой подписью Android. Ключ тестовой подписи может отличаться между запусками Actions. Перед переустановкой сохраните важные локальные записи.
 
@@ -42,7 +52,7 @@ flutter test
 flutter run -d chrome --dart-define-from-file=env.json
 ```
 
-To build the website and the Android APK with the Android SDK installed:
+To build the website and the Android APK, use Flutter 3.47.4 and install Android SDK Platform 37:
 
 ```powershell
 flutter build web --release --base-href /liveboard/ --dart-define-from-file=env.json

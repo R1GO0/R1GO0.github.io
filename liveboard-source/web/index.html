@@ -4,13 +4,48 @@
   <base href="$FLUTTER_BASE_HREF">
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="Liveboard — список профилей и заметки на этом устройстве.">
-  <link rel="icon" href="/favicon.png">
+  <meta name="description" content="Liveboard — профили, личные заметки в облаке и заметки на этом устройстве.">
+  <link rel="icon" href="liveboard.svg" type="image/svg+xml">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#f7f7fb">
   <title>Liveboard</title>
+  <style>
+    html, body { margin: 0; background: #f7f7fb; }
+    #splash {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      padding: 20px;
+      background: #f7f7fb;
+      color: #606272;
+      font: 16px/1.5 Arial, sans-serif;
+      text-align: center;
+    }
+    #splash strong { font-size: 28px; color: #181923; }
+  </style>
 </head>
 <body>
-  <script src="flutter_bootstrap.js" async></script>
+  <div id="splash" role="status">
+    <img src="liveboard.svg" width="88" height="88" alt="">
+    <strong>Liveboard</strong>
+    <span id="loading">Загрузка…</span>
+    <noscript>Для запуска Liveboard включите JavaScript.</noscript>
+  </div>
+  <script>
+    window.addEventListener('flutter-first-frame', () => {
+      document.getElementById('splash')?.remove();
+    }, { once: true });
+
+    function showLoadError() {
+      const status = document.getElementById('loading');
+      if (status) status.textContent = 'Не удалось загрузить Liveboard. Проверьте подключение и обновите страницу.';
+    }
+  </script>
+  <script src="flutter_bootstrap.js" async onerror="showLoadError()"></script>
 </body>
 </html>

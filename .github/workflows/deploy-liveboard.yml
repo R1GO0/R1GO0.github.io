@@ -96,7 +96,7 @@ jobs:
       - name: Check the published files
         if: github.event_name != 'pull_request'
         run: |
-          for file in index.html liveboard/{index.html,main.dart.js,sqlite3.wasm,sqflite_sw.js,Liveboard.apk}; do
+          for file in index.html liveboard/{index.html,main.dart.js,liveboard.svg,sqlite3.wasm,sqflite_sw.js,assets/packages/flutter_local_notifications_web/web/notifications_service_worker.js,Liveboard.apk}; do
             test -s "_site/$file"
           done
 

@@ -1,0 +1,6 @@
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/liveboard_purple" />
+    <foreground>
+        <inset android:drawable="@drawable/ic_stat_liveboard" android:inset="8dp" />
+    </foreground>
+</adaptive-icon>
