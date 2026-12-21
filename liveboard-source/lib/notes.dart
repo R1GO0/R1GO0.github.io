@@ -90,9 +90,7 @@ class _NotesPageState extends State<NotesPage> {
     );
     return Scaffold(
       appBar: AppBar(
-        title: Text(
-          widget.database.isCloud ? 'Мои заметки' : 'Заметки без входа',
-        ),
+        title: Text(widget.database.isCloud ? 'Мои заметки' : 'Заметки'),
         actions: [
           IconButton(
             tooltip: 'Обновить список',
@@ -278,13 +276,16 @@ class _NoteEditorState extends State<_NoteEditor> {
       _focus.requestFocus();
       return;
     }
+    _focus.unfocus();
     setState(() {
       _error = null;
       _saving = true;
     });
     try {
       await widget.database.save(_controller.text, original: widget.note);
-      if (mounted) Navigator.pop(context, true);
+      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+        Navigator.pop(context, true);
+      }
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -330,7 +331,7 @@ class _NoteEditorState extends State<_NoteEditor> {
                   TextField(
                     controller: _controller,
                     focusNode: _focus,
-                    readOnly: _saving,
+                    enabled: !_saving,
                     minLines: 6,
                     maxLines: 12,
                     maxLength: noteLimit,

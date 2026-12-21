@@ -25,6 +25,7 @@ class _EmailSignInState extends State<EmailSignIn> {
 
   Future<void> _submit() async {
     if (_busy || !_form.currentState!.validate()) return;
+    FocusScope.of(context).unfocus();
     setState(() {
       _busy = true;
       _message = null;
@@ -76,7 +77,7 @@ class _EmailSignInState extends State<EmailSignIn> {
           children: [
             TextFormField(
               controller: _email,
-              readOnly: _busy,
+              enabled: !_busy,
               decoration: const InputDecoration(labelText: 'Электронная почта'),
               keyboardType: TextInputType.emailAddress,
               textInputAction: TextInputAction.next,
@@ -90,7 +91,7 @@ class _EmailSignInState extends State<EmailSignIn> {
             const SizedBox(height: 16),
             TextFormField(
               controller: _password,
-              readOnly: _busy,
+              enabled: !_busy,
               decoration: const InputDecoration(labelText: 'Пароль'),
               obscureText: true,
               autocorrect: false,

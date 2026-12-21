@@ -158,6 +158,26 @@ class _AppShellState extends State<AppShell> {
 
   SupabaseClient? _firebaseDataClient;
   bool _preparingFirebase = false;
+  String? _lastAccount;
+
+  String? get _account {
+    final firebaseUser = _firebaseUser;
+    if (firebaseUser != null) return 'firebase:${firebaseUser.uid}';
+    return _supabaseUser?.id;
+  }
+
+  void _authChanged() {
+    if (!mounted) return;
+    final account = _account;
+    if (_lastAccount != null && account != _lastAccount) {
+      // Another tab can end a session while a private note is still open.
+      Navigator.of(context).popUntil((route) => route.isFirst);
+      final previous = _firebaseDataClient;
+      _firebaseDataClient = null;
+      if (previous != null) unawaited(previous.dispose());
+    }
+    setState(() => _lastAccount = account);
+  }
 
   SupabaseClient get _dataClient {
     if (_firebaseUser != null) {
@@ -183,22 +203,19 @@ class _AppShellState extends State<AppShell> {
   @override
   void initState() {
     super.initState();
+    _lastAccount = _account;
     if (widget.supabaseReady) {
       _supabaseAuthSubscription = Supabase
           .instance
           .client
           .auth
           .onAuthStateChange
-          .listen((_) {
-            if (mounted) setState(() {});
-          });
+          .listen((_) => _authChanged());
     }
     if (widget.firebaseReady) {
       _firebaseAuthSubscription = firebase.FirebaseAuth.instance
           .authStateChanges()
-          .listen((_) {
-            if (mounted) setState(() {});
-          });
+          .listen((_) => _authChanged());
     }
   }
 
@@ -308,6 +325,7 @@ class _AppShellState extends State<AppShell> {
     final supabaseUser = _supabaseUser;
     if (firebaseUser != null && widget.supabaseReady && !_preparingFirebase) {
       return DashboardPage(
+        key: ValueKey(_account),
         displayName: _nameFromFirebase(firebaseUser),
         dataClient: _dataClient,
         onSignOut: _signOut,
@@ -324,6 +342,7 @@ class _AppShellState extends State<AppShell> {
                   'Пользователь')
               .toString();
       return DashboardPage(
+        key: ValueKey(_account),
         displayName: displayName,
         dataClient: _dataClient,
         onSignOut: _signOut,
@@ -363,7 +382,9 @@ class SignInPage extends StatelessWidget {
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(20),
+            padding: EdgeInsets.all(
+              MediaQuery.sizeOf(context).width < 360 ? 12 : 20,
+            ),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 470),
               child: _SignInCard(
@@ -402,9 +423,16 @@ class _SignInCardState extends State<_SignInCard> {
 
   @override
   Widget build(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
     return Container(
       width: double.infinity,
-      padding: EdgeInsets.all(MediaQuery.sizeOf(context).width < 440 ? 20 : 32),
+      padding: EdgeInsets.all(
+        width < 360
+            ? 16
+            : width < 440
+            ? 20
+            : 32,
+      ),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(28),
@@ -461,7 +489,7 @@ class _SignInCardState extends State<_SignInCard> {
                   widget.onSignIn(provider.id);
                 },
               ),
-              const SizedBox(height: 12),
+              SizedBox(height: width < 360 ? 8 : 12),
             ],
           if (kIsWeb && widget.supabaseReady)
             Center(
