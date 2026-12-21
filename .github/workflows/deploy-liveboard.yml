@@ -4,9 +4,6 @@ on:
   push:
     branches:
       - main
-    paths:
-      - "liveboard-source/**"
-      - ".github/workflows/deploy-liveboard.yml"
   pull_request:
     paths:
       - "liveboard-source/**"
@@ -19,7 +16,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: github-pages
+  group: ${{ github.event_name == 'pull_request' && github.ref || 'github-pages' }}
   cancel-in-progress: true
 
 jobs:
@@ -30,7 +27,23 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Stage the existing site without build directories
+        if: github.event_name != 'pull_request'
+        run: |
+          mkdir _site
+          git archive HEAD -- . ':(exclude)liveboard/**' ':(exclude).github/**' | tar -x -C _site
+
+      # Changes to coursework or the root site should keep the same signed APK.
+      - name: Reuse the verified Liveboard build when its sources are unchanged
+        if: github.event_name == 'push'
+        id: liveboard
+        uses: actions/cache@v4
+        with:
+          path: _site/liveboard
+          key: liveboard-${{ hashFiles('liveboard-source/**', '.github/workflows/deploy-liveboard.yml') }}
+
       - name: Set up Flutter
+        if: steps.liveboard.outputs.cache-hit != 'true'
         uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -38,29 +51,26 @@ jobs:
           cache: true
 
       - name: Set up Java for Android
+        if: steps.liveboard.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "21"
 
       - name: Install dependencies
+        if: steps.liveboard.outputs.cache-hit != 'true'
         working-directory: liveboard-source
         run: flutter pub get --enforce-lockfile
 
       - name: Analyze and test
+        if: steps.liveboard.outputs.cache-hit != 'true'
         working-directory: liveboard-source
         run: |
           flutter analyze --no-pub --no-fatal-infos
           flutter test --no-pub
 
-      - name: Stage the existing site without build directories
-        if: github.event_name != 'pull_request'
-        run: |
-          mkdir _site
-          git archive HEAD -- . ':(exclude)liveboard/**' ':(exclude).github/**' | tar -x -C _site
-
       - name: Build Flutter Web and Android APK
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && steps.liveboard.outputs.cache-hit != 'true'
         working-directory: liveboard-source
         env:
           SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
@@ -76,14 +86,19 @@ jobs:
             --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY"
           mkdir -p ../_site/liveboard
           cp -R build/web/. ../_site/liveboard/
-          test -s ../_site/liveboard/sqlite3.wasm
-          test -s ../_site/liveboard/sqflite_sw.js
           flutter build apk --release --no-pub \
             --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY"
           apk=build/app/outputs/flutter-apk/app-release.apk
           signer=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)
           "$signer" verify "$apk"
           cp "$apk" ../_site/liveboard/Liveboard.apk
+
+      - name: Check the published files
+        if: github.event_name != 'pull_request'
+        run: |
+          for file in index.html liveboard/{index.html,main.dart.js,sqlite3.wasm,sqflite_sw.js,Liveboard.apk}; do
+            test -s "_site/$file"
+          done
 
       - name: Upload Liveboard APK
         if: github.event_name != 'pull_request'

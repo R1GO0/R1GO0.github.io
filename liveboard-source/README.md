@@ -26,6 +26,10 @@ Liveboard показывает профили из Supabase и позволяе�
 
 APK для учебной установки собран в режиме release с тестовой подписью Android. Ключ тестовой подписи может отличаться между запусками Actions. Перед переустановкой сохраните важные локальные записи.
 
+## Публикация
+
+В настройках GitHub Pages используется источник **GitHub Actions**. При обновлении `main` процесс публикует файлы сайта из репозитория и заменяет старую папку `liveboard/` результатом сборки из `liveboard-source/`. Если изменились только другие разделы, Actions может повторно использовать проверенную сборку. После замены `SUPABASE_PUBLISHABLE_KEY` увеличьте номер сборки в `pubspec.yaml`, чтобы создать новый кэш. Ручной запуск **Build and deploy Liveboard → Run workflow** собирает приложение заново без использования кэша готового приложения.
+
 ## Run locally
 
 The project URL is prefilled in `env.example.json`. Copy it to `env.json` and paste the full **Publishable key** from Supabase into that file. Do not use a value from **Secret keys**.
