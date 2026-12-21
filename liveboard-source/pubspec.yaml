@@ -1,7 +1,7 @@
 name: realtime_auth_site
-description: Flutter Liveboard with Firebase and Supabase authentication and live database updates.
+description: Liveboard with a Supabase profile directory and local SQLite notes.
 publish_to: "none"
-version: 1.0.0+1
+version: 1.1.0+2
 
 environment:
   sdk: ">=3.8.0 <4.0.0"
@@ -13,11 +13,16 @@ dependencies:
   firebase_auth: ^7.1.0
   http: ^1.6.0
   supabase_flutter: ^2.18.3
+  sqflite: ^2.4.8
+  sqflite_common_ffi_web: ^1.3.2
+  flutter_localizations:
+    sdk: flutter
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  sqflite_common_ffi: ^2.4.8
 
 flutter:
   uses-material-design: true

@@ -1,6 +1,30 @@
-# Liveboard — Flutter Web + Supabase
+# Liveboard — Flutter Web и Android
 
-Minimal Flutter Web login with Google/Gmail and GitHub through Firebase Authentication, plus Apple, Yandex and VK through Supabase Auth. After login it shows the signed-in user's name, the profile rows from `public.users`, and a sign-out button.
+[Открыть Liveboard](https://r1go0.github.io/liveboard/) · [Скачать APK](https://r1go0.github.io/liveboard/Liveboard.apk) · [Сборки GitHub Actions](https://github.com/R1GO0/R1GO0.github.io/actions/workflows/deploy-liveboard.yml)
+
+Liveboard показывает профили из Supabase и позволяет создавать, редактировать и удалять заметки. Веб-версия и APK собираются из одного Flutter-проекта в этой папке.
+
+## Как проверить
+
+1. Нажмите **«Заметки без входа» → «Новая заметка»**. Введите текст и нажмите **«Сохранить»**. Откройте заметку снова и измените текст. После перезагрузки страницы или перезапуска приложения откройте тот же раздел. Запись останется в SQLite на устройстве. В браузере SQLite использует IndexedDB.
+2. Для облачной записи вернитесь к форме входа. На сайте выберите **«Войти по почте»**. В Android эта форма открывается сразу. Можно зарегистрироваться и подтвердить адрес по письму. На сайте также есть вход через Firebase.
+3. После входа откройте **«Мои заметки»**, сохраните запись и обновите список. Войдите тем же способом в тот же аккаунт на другом устройстве, чтобы увидеть запись из Supabase. Доступ к ней ограничен владельцем. Для удаления нажмите значок корзины и подтвердите действие.
+
+Заметки без входа доступны любому, кто пользуется этим профилем браузера или установленным приложением. Они не отправляются в облако. Очистка данных сайта или приложения удаляет их.
+
+| Возможность | Где посмотреть |
+| --- | --- |
+| Авторизация | [Firebase и Supabase](lib/main.dart), [вход по почте](lib/email_sign_in.dart) |
+| Чтение БД | [Профили и Realtime](lib/main.dart), [загрузка заметок](lib/notes_database.dart) |
+| Запись в БД | [Добавление, изменение и удаление в Supabase и SQLite](lib/notes_database.dart), [правила доступа](supabase/migrations/) |
+| Исходники Flutter | [lib](lib/), [pubspec.yaml](pubspec.yaml), [android](android/), [web](web/) |
+| Сборка Web в Actions | [deploy-liveboard.yml](../.github/workflows/deploy-liveboard.yml) |
+| Flutter Web на Pages | [r1go0.github.io/liveboard](https://r1go0.github.io/liveboard/) |
+| Android APK | [Liveboard.apk](https://r1go0.github.io/liveboard/Liveboard.apk) и артефакт `Liveboard-Android` в Actions |
+| FutureBuilder | [Список заметок](lib/notes.dart) с загрузкой, пустым списком и повтором при ошибке |
+| Navigator | [Переходы к списку и редактору](lib/notes.dart) с возвратом результата сохранения |
+
+APK для учебной установки собран в режиме release с тестовой подписью Android. Ключ тестовой подписи может отличаться между запусками Actions. Перед переустановкой сохраните важные локальные записи.
 
 ## Run locally
 
@@ -8,20 +32,28 @@ The project URL is prefilled in `env.example.json`. Copy it to `env.json` and pa
 
 ```powershell
 flutter pub get
+dart run sqflite_common_ffi_web:setup
+flutter analyze
+flutter test
 flutter run -d chrome --dart-define-from-file=env.json
 ```
 
-For a production web build:
+To build the website and the Android APK with the Android SDK installed:
 
 ```powershell
-flutter build web --release --dart-define-from-file=env.json
+flutter build web --release --base-href /liveboard/ --dart-define-from-file=env.json
+flutter build apk --release --dart-define-from-file=env.json
 ```
 
-The deployed site is available under `/liveboard/` on the existing GitHub Pages site. `web/flutter_bootstrap.js` points CanvasKit to the matching files already served from `/canvaskit/` at the site root. Apple/Yandex/VK OAuth returns to the current page path, so add `https://r1go0.github.io/liveboard/` to **Supabase → Authentication → URL Configuration → Redirect URLs**. For Firebase Google/GitHub popup sign-in, add `r1go0.github.io` to **Firebase Authentication → Settings → Authorized domains**.
+The Web build uses the CanvasKit files from the same Flutter release under `/liveboard/canvaskit/`. The SQLite setup command generates `web/sqlite3.wasm` and `web/sqflite_sw.js`. For email confirmation and web OAuth, add `https://r1go0.github.io/liveboard/` to **Supabase → Authentication → URL Configuration → Redirect URLs**. For Firebase Google/GitHub popup sign-in, add `r1go0.github.io` to **Firebase Authentication → Settings → Authorized domains**.
 
 Do not open `web/index.html` by double-clicking it. Flutter must serve the app over HTTP; `flutter run` does this for development. The production files are generated in `build/web` and must also be hosted over HTTP/HTTPS. Never put a Supabase secret or `service_role` key in a browser app.
 
 ## Supabase database setup
+
+For a new project, enable email/password sign-in and apply the SQL files in [supabase/migrations](supabase/migrations/) once in timestamp order. The `liveboard_notes` table uses the verified token issuer and subject to identify each owner, including Firebase users with non-UUID IDs. The client can write only the note body and modification time. Run [the SQL access checks](supabase/tests/liveboard_notes.sql) in the SQL Editor. They roll back their test data.
+
+The following steps apply to the existing profile directory, which is separate from the notes table.
 
 1. In **Authentication → URL Configuration**, add the local site origin printed by Flutter and the deployed website URL to the redirect allow list.
 2. Run [`SUPABASE_SETUP.sql`](SUPABASE_SETUP.sql) in **SQL Editor**. It enables RLS on your existing `public.users` table, allows authenticated users to read only `username` and `avatar_url`, and enables Realtime for the table.

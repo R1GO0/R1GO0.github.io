@@ -3,6 +3,6 @@
 
 _flutter.loader.load({
   config: {
-    canvasKitBaseUrl: "https://r1go0.github.io/canvaskit/",
+    canvasKitBaseUrl: new URL("canvaskit/", document.baseURI).href,
   },
 });

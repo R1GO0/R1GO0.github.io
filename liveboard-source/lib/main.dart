@@ -3,12 +3,20 @@ import 'dart:convert';
 
 import 'package:firebase_auth/firebase_auth.dart' as firebase;
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:http/http.dart' as http;
+import 'package:sqflite/sqflite.dart' show databaseFactory;
+import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'email_sign_in.dart';
+import 'notes.dart';
+import 'notes_database.dart';
+
 const _ink = Color(0xFF181923);
-const _muted = Color(0xFF777987);
+const _muted = Color(0xFF606272);
 const _purple = Color(0xFF6855E8);
 const _page = Color(0xFFF7F7FB);
 
@@ -46,11 +54,14 @@ Future<void> main() async {
   var supabaseReady = false;
   var firebaseReady = false;
 
-  try {
-    await Firebase.initializeApp(options: AppConfig.firebaseOptions);
-    firebaseReady = true;
-  } catch (error) {
-    debugPrint('Firebase initialization failed: $error');
+  if (kIsWeb) {
+    databaseFactory = databaseFactoryFfiWeb;
+    try {
+      await Firebase.initializeApp(options: AppConfig.firebaseOptions);
+      firebaseReady = true;
+    } catch (error) {
+      debugPrint('Firebase initialization failed: $error');
+    }
   }
 
   if (AppConfig.isConfigured) {
@@ -65,11 +76,17 @@ Future<void> main() async {
     }
   }
 
-  runApp(LiveboardApp(supabaseReady: supabaseReady, firebaseReady: firebaseReady));
+  runApp(
+    LiveboardApp(supabaseReady: supabaseReady, firebaseReady: firebaseReady),
+  );
 }
 
 class LiveboardApp extends StatelessWidget {
-  const LiveboardApp({super.key, required this.supabaseReady, required this.firebaseReady});
+  const LiveboardApp({
+    super.key,
+    required this.supabaseReady,
+    required this.firebaseReady,
+  });
 
   final bool supabaseReady;
   final bool firebaseReady;
@@ -77,21 +94,51 @@ class LiveboardApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Liveboard TEST',
+      title: 'Liveboard',
+      locale: const Locale('ru'),
+      supportedLocales: const [Locale('ru')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
+        visualDensity: VisualDensity.standard,
         scaffoldBackgroundColor: _page,
-        colorScheme: ColorScheme.fromSeed(seedColor: _purple),
-        fontFamily: 'Arial',
+        colorScheme: ColorScheme.fromSeed(seedColor: _purple, primary: _purple),
+        fontFamily: kIsWeb ? 'Arial' : null,
+        appBarTheme: const AppBarTheme(
+          centerTitle: false,
+          backgroundColor: _page,
+          foregroundColor: _ink,
+          surfaceTintColor: Colors.transparent,
+        ),
+        filledButtonTheme: FilledButtonThemeData(
+          style: FilledButton.styleFrom(
+            minimumSize: const Size(0, 48),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+          ),
+        ),
+        inputDecorationTheme: InputDecorationTheme(
+          filled: true,
+          fillColor: Colors.white,
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+        ),
       ),
-      home: AppShell(supabaseReady: supabaseReady, firebaseReady: firebaseReady),
+      home: AppShell(
+        supabaseReady: supabaseReady,
+        firebaseReady: firebaseReady,
+      ),
     );
   }
 }
 
 class AppShell extends StatefulWidget {
-  const AppShell({super.key, required this.supabaseReady, required this.firebaseReady});
+  const AppShell({
+    super.key,
+    required this.supabaseReady,
+    required this.firebaseReady,
+  });
 
   final bool supabaseReady;
   final bool firebaseReady;
@@ -110,6 +157,7 @@ class _AppShellState extends State<AppShell> {
       widget.supabaseReady ? Supabase.instance.client.auth.currentUser : null;
 
   SupabaseClient? _firebaseDataClient;
+  bool _preparingFirebase = false;
 
   SupabaseClient get _dataClient {
     if (_firebaseUser != null) {
@@ -127,19 +175,30 @@ class _AppShellState extends State<AppShell> {
     final name = user.displayName?.trim();
     if (name != null && name.isNotEmpty) return name;
     final email = user.email;
-    return email != null && email.contains('@') ? email.split('@').first : 'Пользователь';
+    return email != null && email.contains('@')
+        ? email.split('@').first
+        : 'Пользователь';
   }
 
   @override
   void initState() {
     super.initState();
     if (widget.supabaseReady) {
-      _supabaseAuthSubscription = Supabase.instance.client.auth.onAuthStateChange
-          .listen((_) { if (mounted) setState(() {}); });
+      _supabaseAuthSubscription = Supabase
+          .instance
+          .client
+          .auth
+          .onAuthStateChange
+          .listen((_) {
+            if (mounted) setState(() {});
+          });
     }
     if (widget.firebaseReady) {
-      _firebaseAuthSubscription = firebase.FirebaseAuth.instance.authStateChanges()
-          .listen((_) { if (mounted) setState(() {}); });
+      _firebaseAuthSubscription = firebase.FirebaseAuth.instance
+          .authStateChanges()
+          .listen((_) {
+            if (mounted) setState(() {});
+          });
     }
   }
 
@@ -153,11 +212,13 @@ class _AppShellState extends State<AppShell> {
   }
 
   Future<void> _signIn(String providerId) async {
-    if (!widget.supabaseReady) return;
+    if (!widget.supabaseReady || _preparingFirebase) return;
     try {
       if (providerId == 'google' || providerId == 'github') {
         if (!widget.firebaseReady) {
-          throw StateError('Firebase не удалось инициализировать. Проверьте конфигурацию проекта.');
+          throw StateError(
+            'Firebase не удалось инициализировать. Проверьте конфигурацию проекта.',
+          );
         }
         final firebase.AuthProvider provider;
         if (providerId == 'google') {
@@ -166,12 +227,17 @@ class _AppShellState extends State<AppShell> {
         } else {
           provider = firebase.GithubAuthProvider()..addScope('user:email');
         }
-        final credential = await firebase.FirebaseAuth.instance.signInWithPopup(provider);
+        _preparingFirebase = true;
+        final credential = await firebase.FirebaseAuth.instance.signInWithPopup(
+          provider,
+        );
         final idToken = await credential.user?.getIdToken();
         if (idToken == null) throw StateError('Firebase не вернул ID token.');
 
         final response = await http.post(
-          Uri.parse('${AppConfig.supabaseUrl}/functions/v1/firebase-role-claim'),
+          Uri.parse(
+            '${AppConfig.supabaseUrl}/functions/v1/firebase-role-claim',
+          ),
           headers: {
             'Authorization': 'Bearer $idToken',
             'apikey': AppConfig.apiKey,
@@ -180,10 +246,11 @@ class _AppShellState extends State<AppShell> {
           body: jsonEncode({'provider': providerId}),
         );
         if (response.statusCode < 200 || response.statusCode >= 300) {
-          throw StateError('Не удалось подготовить доступ к Supabase (${response.statusCode}): ${response.body}');
+          throw StateError(
+            'Не удалось открыть список профилей. Попробуйте войти ещё раз.',
+          );
         }
         await credential.user!.getIdToken(true);
-        if (mounted) setState(() {});
         return;
       }
 
@@ -198,7 +265,13 @@ class _AppShellState extends State<AppShell> {
         redirectTo: Uri.base.replace(query: null, fragment: null).toString(),
       );
     } catch (error) {
+      if (_preparingFirebase && _firebaseUser != null) {
+        await firebase.FirebaseAuth.instance.signOut();
+      }
       _showMessage(_authError(error));
+    } finally {
+      _preparingFirebase = false;
+      if (mounted) setState(() {});
     }
   }
 
@@ -233,7 +306,7 @@ class _AppShellState extends State<AppShell> {
   Widget build(BuildContext context) {
     final firebaseUser = _firebaseUser;
     final supabaseUser = _supabaseUser;
-    if (firebaseUser != null) {
+    if (firebaseUser != null && widget.supabaseReady && !_preparingFirebase) {
       return DashboardPage(
         displayName: _nameFromFirebase(firebaseUser),
         dataClient: _dataClient,
@@ -242,10 +315,14 @@ class _AppShellState extends State<AppShell> {
     }
     if (supabaseUser != null) {
       final metadata = supabaseUser.userMetadata ?? const <String, dynamic>{};
-      final displayName = (metadata['full_name'] ?? metadata['name'] ??
-              metadata['user_name'] ?? metadata['preferred_username'] ??
-              supabaseUser.email?.split('@').first ?? 'Пользователь')
-          .toString();
+      final displayName =
+          (metadata['full_name'] ??
+                  metadata['name'] ??
+                  metadata['user_name'] ??
+                  metadata['preferred_username'] ??
+                  supabaseUser.email?.split('@').first ??
+                  'Пользователь')
+              .toString();
       return DashboardPage(
         displayName: displayName,
         dataClient: _dataClient,
@@ -273,7 +350,7 @@ class SignInPage extends StatelessWidget {
   final Future<void> Function(String providerId) onSignIn;
 
   static const _providers = <_ProviderInfo>[
-    _ProviderInfo('google', 'Google / Gmail', 'G', Color(0xFF4285F4)),
+    _ProviderInfo('google', 'Google', 'G', Color(0xFF4285F4)),
     _ProviderInfo('github', 'GitHub', 'GH', Color(0xFF252631)),
     _ProviderInfo('apple', 'Apple', 'A', Color(0xFF252631)),
     _ProviderInfo('yandex', 'Яндекс', 'Я', Color(0xFFFF4545)),
@@ -303,7 +380,7 @@ class SignInPage extends StatelessWidget {
   }
 }
 
-class _SignInCard extends StatelessWidget {
+class _SignInCard extends StatefulWidget {
   const _SignInCard({
     required this.supabaseReady,
     required this.firebaseReady,
@@ -317,10 +394,17 @@ class _SignInCard extends StatelessWidget {
   final List<_ProviderInfo> providers;
 
   @override
+  State<_SignInCard> createState() => _SignInCardState();
+}
+
+class _SignInCardState extends State<_SignInCard> {
+  bool _email = !kIsWeb;
+
+  @override
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(30),
+      padding: EdgeInsets.all(MediaQuery.sizeOf(context).width < 440 ? 20 : 32),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(28),
@@ -337,41 +421,57 @@ class _SignInCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
-            'С возвращением!',
+            'Liveboard',
             style: TextStyle(
               color: _ink,
-              fontSize: 27,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -.8,
+              fontSize: 28,
+              fontWeight: FontWeight.w600,
             ),
           ),
-          const SizedBox(height: 7),
+          const SizedBox(height: 8),
           const Text(
-            'Выберите удобный способ входа',
+            'Войдите для доступа к заметкам и профилям',
             style: TextStyle(color: _muted, fontSize: 14),
           ),
-          const SizedBox(height: 25),
-          for (final provider in providers) ...[
-            _ProviderButton(
-              provider: provider,
-              onPressed: () {
-                if (!supabaseReady || ((provider.id == 'google' || provider.id == 'github') && !firebaseReady)) {
-                  ScaffoldMessenger.of(context)
-                    ..hideCurrentSnackBar()
-                    ..showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          !supabaseReady ? 'Добавьте publishable key Supabase.' : 'Firebase не удалось инициализировать.',
+          const SizedBox(height: 24),
+          if (!widget.supabaseReady)
+            const Text(
+              'Вход временно недоступен. Заметки можно открыть без входа.',
+            )
+          else if (_email)
+            const EmailSignIn()
+          else
+            for (final provider in widget.providers) ...[
+              _ProviderButton(
+                provider: provider,
+                onPressed: () {
+                  if ((provider.id == 'google' || provider.id == 'github') &&
+                      !widget.firebaseReady) {
+                    ScaffoldMessenger.of(context)
+                      ..hideCurrentSnackBar()
+                      ..showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Этот способ входа недоступен. Попробуйте войти по почте.',
+                          ),
                         ),
-                      ),
-                    );
-                  return;
-                }
-                onSignIn(provider.id);
-              },
+                      );
+                    return;
+                  }
+                  widget.onSignIn(provider.id);
+                },
+              ),
+              const SizedBox(height: 12),
+            ],
+          if (kIsWeb && widget.supabaseReady)
+            Center(
+              child: TextButton(
+                onPressed: () => setState(() => _email = !_email),
+                child: Text(_email ? 'Другие способы входа' : 'Войти по почте'),
+              ),
             ),
-            const SizedBox(height: 10),
-          ],
+          const Divider(height: 32, color: Color(0xFFE7E8EF)),
+          const SizedBox(width: double.infinity, child: NotesButton()),
         ],
       ),
     );
@@ -388,23 +488,23 @@ class _ProviderButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return SizedBox(
       width: double.infinity,
-      height: 49,
       child: OutlinedButton(
         onPressed: onPressed,
         style: OutlinedButton.styleFrom(
+          minimumSize: const Size(0, 48),
           foregroundColor: _ink,
           backgroundColor: Colors.white,
           side: const BorderSide(color: Color(0xFFE7E8EF)),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
           ),
-          padding: const EdgeInsets.symmetric(horizontal: 15),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         ),
         child: Row(
           children: [
             Container(
-              width: 27,
-              height: 27,
+              width: 28,
+              height: 28,
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: provider.color.withValues(alpha: .09),
@@ -422,10 +522,10 @@ class _ProviderButton extends StatelessWidget {
             const SizedBox(width: 12),
             Expanded(
               child: Text(
-                'Продолжить через ${provider.label}',
+                'Войти через ${provider.label}',
                 style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),
@@ -527,11 +627,11 @@ class _DashboardPageState extends State<DashboardPage> {
         _profilesError = null;
         _loadingProfiles = false;
       });
-    } catch (error) {
+    } catch (_) {
       if (!mounted) return;
       setState(() {
         _profilesError =
-            'Проверьте доступ к public.users и роль authenticated для Firebase. Подробности: $error';
+            'Проверьте подключение и повторите попытку. Если ошибка останется, войдите заново.';
         _loadingProfiles = false;
       });
     } finally {
@@ -565,6 +665,10 @@ class _DashboardPageState extends State<DashboardPage> {
                   _DashboardHeader(
                     displayName: widget.displayName,
                     onSignOut: widget.onSignOut,
+                  ),
+                  const SizedBox(height: 16),
+                  NotesButton(
+                    database: NotesDatabase(client: widget.dataClient),
                   ),
                   const SizedBox(height: 24),
                   _ProfilesCard(
@@ -652,7 +756,7 @@ class _ProfilesCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
-            'Список',
+            'Профили',
             style: TextStyle(
               color: _ink,
               fontSize: 16,

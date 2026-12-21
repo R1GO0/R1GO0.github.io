@@ -25,6 +25,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -33,23 +34,32 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: "3.47.4"
           cache: true
+
+      - name: Set up Java for Android
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
 
       - name: Install dependencies
         working-directory: liveboard-source
-        run: flutter pub get
+        run: flutter pub get --enforce-lockfile
 
       - name: Analyze and test
         working-directory: liveboard-source
         run: |
-          flutter analyze --no-fatal-infos
-          if [ -d test ]; then
-            flutter test
-          else
-            echo "No test directory found; skipping flutter test."
-          fi
+          flutter analyze --no-pub --no-fatal-infos
+          flutter test --no-pub
 
-      - name: Build Liveboard for GitHub Pages
+      - name: Stage the existing site without build directories
+        if: github.event_name != 'pull_request'
+        run: |
+          mkdir _site
+          git archive HEAD -- . ':(exclude)liveboard/**' ':(exclude).github/**' | tar -x -C _site
+
+      - name: Build Flutter Web and Android APK
         if: github.event_name != 'pull_request'
         working-directory: liveboard-source
         env:
@@ -60,11 +70,29 @@ jobs:
             exit 1
           fi
 
-          rm -rf ../liveboard
-          flutter build web --release \
+          dart run sqflite_common_ffi_web:setup
+          flutter build web --release --no-pub \
             --base-href /liveboard/ \
-            --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY" \
-            --output ../liveboard
+            --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY"
+          mkdir -p ../_site/liveboard
+          cp -R build/web/. ../_site/liveboard/
+          test -s ../_site/liveboard/sqlite3.wasm
+          test -s ../_site/liveboard/sqflite_sw.js
+          flutter build apk --release --no-pub \
+            --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY"
+          apk=build/app/outputs/flutter-apk/app-release.apk
+          signer=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)
+          "$signer" verify "$apk"
+          cp "$apk" ../_site/liveboard/Liveboard.apk
+
+      - name: Upload Liveboard APK
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Liveboard-Android
+          path: _site/liveboard/Liveboard.apk
+          if-no-files-found: error
+          compression-level: 0
 
       - name: Configure GitHub Pages
         if: github.event_name != 'pull_request'
@@ -74,7 +102,7 @@ jobs:
         if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3
         with:
-          path: .
+          path: _site
 
   deploy:
     if: github.event_name != 'pull_request'
